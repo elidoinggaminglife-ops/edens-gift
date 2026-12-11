@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Christmas in a Box</title>
+<meta name="description" content="A gift box waiting on a wooden table on Christmas Eve. Untie the ribbon, open it, and play with each gift inside.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#3a2a1e;--cream:#f6ecd8;--paper:#fbf3e2;--glass:rgba(26,16,10,.72);--green:#2d6a45}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#120c08;color:var(--cream);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+#scene{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;touch-action:none;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+button{font:800 16px Nunito,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #ffd27a;outline-offset:3px}
+.btn{min-height:48px;padding:0 26px;border-radius:24px;border:0;background:var(--cream);color:var(--ink);box-shadow:0 4px 0 #b88a5a}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b88a5a}
+.btn:disabled{opacity:.6;cursor:default}
+.ghost{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(246,236,216,.35);background:var(--glass);color:var(--cream);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(ellipse at 50% 60%,rgba(18,12,8,.35),rgba(18,12,8,.92) 75%);transition:opacity .9s}
+#intro.gone{opacity:0;pointer-events:none}
+#intro h1{font:700 clamp(52px,12vw,96px)/1 Caveat,cursive;margin:0 0 6px;color:#ffe9c4;text-shadow:0 2px 24px rgba(255,170,80,.35)}
+#intro .for{font:600 clamp(24px,5vw,32px)/1.2 Caveat,cursive;color:#e9c79a;margin:0 0 14px}
+#intro p{max-width:30ch;margin:0 0 26px;font-size:18px;color:#f1e2c8}
+#intro small{display:block;margin-top:16px;color:#bfa587;font-size:14px}
+
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{pointer-events:auto}
+.top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+.top>*{pointer-events:auto}
+#prog{padding:8px 14px;border-radius:20px;background:var(--glass);font-weight:700;font-size:14px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.right{display:flex;gap:8px;margin-left:auto}
+#hint{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 32px);width:max-content;padding:12px 20px;border-radius:24px;background:var(--glass);font-weight:800;font-size:16px;text-align:center;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.75}}
+
+#note{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:0 16px max(20px,env(safe-area-inset-bottom));pointer-events:none}
+#note>*{pointer-events:auto}
+.paper{width:min(440px,100%);background:var(--paper) repeating-linear-gradient(transparent 0 33px,rgba(120,150,190,.28) 33px 34px);background-position:0 14px;color:var(--ink);border-radius:4px;padding:18px 24px 14px;box-shadow:0 18px 40px rgba(0,0,0,.45);transform:rotate(-1.2deg);animation:unfold .6s cubic-bezier(.2,.9,.3,1.2) both;transform-origin:50% 100%}
+@keyframes unfold{from{transform:rotate(-1.2deg) scaleY(.1) translateY(40px);opacity:0}}
+.paper p{margin:0;font:600 clamp(24px,6vw,29px)/34px Caveat,cursive}
+.paper .sig{text-align:right;margin-top:4px;color:#8a5a3c}
+
+#finale{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(ellipse at 50% 50%,rgba(40,22,10,.25),rgba(18,12,8,.85) 80%);animation:fade 1.2s both}
+@keyframes fade{from{opacity:0}}
+.letter{width:min(480px,100%);max-height:100%;overflow:auto;background:var(--paper);color:var(--ink);border-radius:6px;padding:26px 28px 22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.letter h2{font:700 clamp(38px,9vw,52px)/1.05 Caveat,cursive;margin:0 0 10px;color:var(--green)}
+.letter p{font:600 clamp(23px,5.5vw,28px)/1.25 Caveat,cursive;margin:0 0 10px}
+.letter .sig{color:#8a5a3c}
+.letter .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.letter .ghost{background:transparent;color:var(--ink);border-color:rgba(58,42,30,.3)}
+
+#focus{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,rgba(10,6,4,.1) 22%,rgba(10,6,4,.82) 72%);opacity:0;transition:opacity .6s}
+#focus.on{opacity:1}
+#prog,.ghost{white-space:nowrap}
+.sm{display:none}
+@media(max-width:480px){.ghost{padding:0 12px;font-size:14px}#prog{font-size:13px;padding:8px 12px}.lg{display:none}.sm{display:inline}}
+#nogl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+@media(prefers-reduced-motion:reduce){#hint,.paper,#finale{animation:none}#intro{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="scene" aria-label="A wooden table with a wrapped gift box on it"></canvas>
+<div id="focus"></div>
+
+<div id="intro">
+  <h1>Christmas in a Box</h1>
+  <div class="for">for Eden</div>
+  <p id="introTxt">It's Christmas Eve. There's a box on the table with your name on it.</p>
+  <button class="btn" id="start" disabled>Lighting the candles…</button>
+  <small>Best with sound on</small>
+</div>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div id="prog" hidden></div>
+    <div class="right">
+      <button class="ghost" id="back" hidden><span class="lg">Back to the table</span><span class="sm">Back</span></button>
+      <button class="ghost" id="mute" aria-pressed="false">Sound on</button>
+    </div>
+  </div>
+  <div id="hint" hidden></div>
+</div>
+
+<div id="note" hidden>
+  <div class="paper"><p id="noteTxt"></p><p class="sig" id="noteSig"></p></div>
+  <button class="btn" id="noteDone">Put it back</button>
+</div>
+
+<div id="finale" hidden>
+  <div class="letter">
+    <h2 id="finTitle"></h2>
+    <p id="finMsg"></p>
+    <p class="sig" id="finSig"></p>
+    <div class="row">
+      <button class="btn" id="finClose">Stay a while</button>
+      <button class="ghost" id="again">Open it again</button>
+    </div>
+  </div>
+</div>
+
+<div id="nogl" hidden><p>This gift needs a browser with 3D graphics turned on. Try opening the link in Chrome, Safari or Firefox.</p></div>
+
+<script type="module">
+import { CONTENT } from './js/content.js';
+document.querySelector('#intro .for').textContent = 'for ' + CONTENT.to;
+document.getElementById('introTxt').textContent = CONTENT.intro;
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
