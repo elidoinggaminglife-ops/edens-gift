@@ -11,14 +11,17 @@ A 3D Christmas gift you open in the browser. It's Christmas Eve, and a wrapped b
    - **Instant photo:** shake it until it develops.
    - **Rocket the plush tarantula:** give him a squeeze.
    - **Cocoa mug:** stir it, then drop in marshmallows.
-5. After the last gift, a closing letter appears.
+5. After the last gift, a closing letter appears, with a photo taped to it.
 
-It works on phones and computers: drag and tap with a finger or a mouse. The Enter key also moves through the opening steps.
+Photos of the two of you are all over the room: in picture frames on the wall and as round ornaments on the tree. Tap any of them to see it up close, then flip through the rest. Once the gifts are out, the **Our photos** button moves the camera in for a closer look at the wall and the tree. On a phone, drag sideways to look along the wall.
+
+It works on phones and computers: drag and tap with a finger or a mouse. The Enter key also moves through the opening steps. In the photo viewer, the arrow keys flip photos and Escape closes it.
 
 ## Make it yours
 
-- **Words:** every name and message is in [`js/content.js`](js/content.js).
-- **Photo:** add a picture named `assets/photo.jpg` and it appears in the instant photo. Without one, the photo shows a drawn winter scene instead.
+- **Words:** every name, message and photo caption is in [`js/content.js`](js/content.js).
+- **Instant photo:** `assets/photo.jpg` is the picture that develops in the instant photo and is taped to the closing letter. A square picture works best. Without one, the instant photo shows a drawn winter scene instead.
+- **Room photos:** the pictures in `assets/photos/` are listed under `photos` in `js/content.js`. The first four hang in frames on the wall, and every one becomes an ornament on the tree. To use a different picture, put it in `assets/photos/` and change its `src` and `caption`. Each `ornament` setting chooses what shows in the small round ornament: how far across and down the middle of the crop is, and how much of the photo it takes (each from 0 to 1). Keep photos around 1600 pixels on the long side so the page loads quickly.
 
 ## Run it
 

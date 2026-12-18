@@ -58,8 +58,29 @@ button:focus-visible{outline:3px solid #ffd27a;outline-offset:3px}
 #prog,.ghost{white-space:nowrap}
 .sm{display:none}
 @media(max-width:480px){.ghost{padding:0 12px;font-size:14px}#prog{font-size:13px;padding:8px 12px}.lg{display:none}.sm{display:inline}}
+#photos.nudge{animation:nudge 1.6s ease-in-out 3}
+@keyframes nudge{50%{box-shadow:0 0 0 6px rgba(255,210,122,.35);border-color:#ffd27a}}
+
+.snap{position:relative;width:max-content;max-width:80%;margin:4px auto 16px;padding:8px 8px 2px;background:#fff;box-shadow:0 8px 18px rgba(58,42,30,.28);transform:rotate(-3deg)}
+.snap::before{content:'';position:absolute;top:-11px;left:50%;width:76px;height:22px;margin-left:-38px;background:rgba(246,226,170,.78);transform:rotate(3deg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.snap img{display:block;height:clamp(110px,24vh,190px);width:auto;aspect-ratio:1;object-fit:cover}
+.snap figcaption{font:600 22px/1.3 Caveat,cursive;color:var(--ink);padding:2px 0}
+
+#viewer{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:max(64px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 45%,rgba(30,18,10,.55),rgba(12,8,5,.92) 75%);animation:fade .35s both;touch-action:none;-webkit-user-select:none;user-select:none}
+#vClose{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
+.print{margin:0;padding:12px 12px 4px;background:#fbf7ee;box-shadow:0 22px 50px rgba(0,0,0,.55);transform:rotate(var(--rot,-1.5deg));max-width:100%}
+.print.pop{animation:pop .45s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes pop{from{opacity:0;transform:translateX(var(--dx,0)) rotate(calc(var(--rot,-1.5deg)*4)) scale(.82)}}
+.print img{display:block;max-width:min(86vw,640px);max-height:calc(100dvh - 250px);width:auto;height:auto;margin:0 auto;background:#ddd;-webkit-user-drag:none;pointer-events:none}
+.print figcaption{font:600 clamp(24px,6vw,32px)/1.25 Caveat,cursive;color:var(--ink);text-align:center;padding:8px 4px 6px;max-width:min(86vw,640px)}
+.vnav{display:flex;align-items:center;gap:16px;font-weight:700;color:#e9d6b8}
+.round{display:grid;place-items:center;width:52px;height:52px;padding:0;border-radius:50%;border:1px solid rgba(246,236,216,.35);background:var(--glass);color:var(--cream);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.round svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.round:active{transform:scale(.94)}
+#vCount{min-width:64px;text-align:center}
+
 #nogl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
-@media(prefers-reduced-motion:reduce){#hint,.paper,#finale{animation:none}#intro{transition:none}}
+@media(prefers-reduced-motion:reduce){#hint,.paper,#finale,#viewer,.print.pop,#photos.nudge{animation:none}#intro{transition:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
@@ -79,6 +100,7 @@ button:focus-visible{outline:3px solid #ffd27a;outline-offset:3px}
   <div class="top">
     <div id="prog" hidden></div>
     <div class="right">
+      <button class="ghost" id="photos" hidden aria-pressed="false"><span class="lg">Our photos</span><span class="sm">Photos</span></button>
       <button class="ghost" id="back" hidden><span class="lg">Back to the table</span><span class="sm">Back</span></button>
       <button class="ghost" id="mute" aria-pressed="false">Sound on</button>
     </div>
@@ -93,6 +115,7 @@ button:focus-visible{outline:3px solid #ffd27a;outline-offset:3px}
 
 <div id="finale" hidden>
   <div class="letter">
+    <figure class="snap" id="finSnap"><img id="finImg" alt="" draggable="false"><figcaption id="finCap"></figcaption></figure>
     <h2 id="finTitle"></h2>
     <p id="finMsg"></p>
     <p class="sig" id="finSig"></p>
@@ -100,6 +123,16 @@ button:focus-visible{outline:3px solid #ffd27a;outline-offset:3px}
       <button class="btn" id="finClose">Stay a while</button>
       <button class="ghost" id="again">Open it again</button>
     </div>
+  </div>
+</div>
+
+<div id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photos">
+  <button class="ghost" id="vClose">Close</button>
+  <figure class="print" id="vPrint"><img id="vImg" alt="" draggable="false"><figcaption id="vCap"></figcaption></figure>
+  <div class="vnav">
+    <button class="round" id="vPrev" aria-label="Previous photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span id="vCount"></span>
+    <button class="round" id="vNext" aria-label="Next photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
 </div>
 

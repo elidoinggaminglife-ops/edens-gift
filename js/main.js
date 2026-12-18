@@ -50,29 +50,56 @@ const T = {
   wood: TX.woodTex(), paper: TX.paperTex(), inside: TX.insideTex(), wall: TX.wallTex(),
   tag: TX.tagTex(CONTENT.to, CONTENT.from), caption: TX.captionTex(CONTENT.photoCaption),
   glow: TX.glowTex(), dot: TX.dotTex(), heart: TX.heartTex(), star: TX.starTex(), fuzz: TX.fuzzTex(),
-  swirl: TX.swirlTex(), window: TX.windowTex(), photoFallback: TX.photoFallbackTex()
+  swirl: TX.swirlTex(), window: TX.windowTex(), photoFallback: TX.photoFallbackTex(), softRect: TX.softRectTex()
 };
+const PHOTOS = (CONTENT.photos || []).filter(p => p && p.src);
 
 /* ---------- camera framing ---------- */
 const TY = 0.76;
 const TARGET = new V3(0, TY - 0.02, -0.12);
 const VIEW = new V3(0, -0.83, -1.6).normalize();
-const camBase = new V3();
+const camBase = new V3(), lookBase = new V3();
+let baseFov = 50;
 function fit() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h, false);
   camera.aspect = a;
-  const halfW = a < 1 ? 0.72 : 1.0;
+  const halfW = a < 1 ? 0.6 : 1.0;
   const need = 2 * Math.atan(Math.tan(Math.atan(halfW / 1.8)) / a) * 180 / Math.PI;
-  camera.fov = Math.min(66, Math.max(46, need));
+  camera.fov = baseFov = Math.min(66, Math.max(46, need));
   const t = Math.tan(camera.fov * Math.PI / 360) * a;
   const dist = Math.max(1.8, halfW / t);
   camBase.copy(TARGET).addScaledVector(VIEW, -dist);
+  // On tall screens, tip the view up a little: the table sits lower and the photo wall shows above it.
+  lookBase.copy(TARGET);
+  if (a < 1) lookBase.y += Math.min(0.32, (1 / a - 1) * 0.22);
   scene.fog.near = dist + 2; scene.fog.far = dist + 7;
   camera.updateProjectionMatrix();
 }
 fit();
-camera.position.copy(camBase); camera.lookAt(TARGET);
+camera.position.copy(camBase); camera.lookAt(lookBase);
+
+/* where things stand in the room */
+const WALL_Z = -2.0;
+const TREE = new V3(-1.35, 0, -1.45);
+const TREE_FACE = Math.atan2(camBase.x - TREE.x, camBase.z - TREE.z); // the side of the tree that faces you
+// [radius, height, centre height] for each layer of branches, bottom to top
+const TIERS = [[0.6, 0.55, 0.48], [0.52, 0.5, 0.78], [0.44, 0.46, 1.05], [0.36, 0.42, 1.31], [0.27, 0.36, 1.55], [0.18, 0.3, 1.77]];
+const TREE_TOP = 1.92;
+function treeR(y) {
+  let r = 0;
+  TIERS.forEach(([tr, h, cy]) => { const top = cy + h / 2; if (y >= cy - h / 2 && y <= top) r = Math.max(r, tr * (top - y) / h); });
+  return r;
+}
+// picture frames on the wall: centre, and the most room each frame may take
+const FRAME_SLOTS = [
+  { x: -0.79, y: 1.07, w: 0.26, h: 0.35, wood: 'walnut', tilt: 0.012 },
+  { x: -0.4, y: 1.085, w: 0.38, h: 0.3, wood: 'gold', tilt: -0.008 },
+  { x: -0.01, y: 1.07, w: 0.26, h: 0.35, wood: 'cream', tilt: 0.006 },
+  { x: 1.99, y: 1.06, w: 0.3, h: 0.4, wood: 'walnut', tilt: -0.01 }
+];
+// photo ornaments on the tree: [height, turn away from the front]
+const ORN_SPOTS = [[0.86, -0.32], [1.17, 0.34], [0.64, 0.5], [1.44, -0.12], [1.66, 0.28], [0.98, 0.95]];
 addEventListener('resize', () => { fit(); if (cur && mode !== 'busy') placeInspect(cur, true); });
 
 /* ---------- lights ---------- */
@@ -94,7 +121,7 @@ const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness:
 
 /* ---------- room ---------- */
 const twinkles = [];
-let flame, flameGlow, candle;
+let flame, flameGlow, candle, tree;
 {
   const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.8), new THREE.MeshStandardMaterial({ map: T.wood, color: '#e0cdb8', roughness: 0.6 }));
   top.position.set(0, TY - 0.03, -0.1); top.receiveShadow = true; scene.add(top);
@@ -127,29 +154,65 @@ let flame, flameGlow, candle;
   const view = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.65), new THREE.MeshBasicMaterial({ map: T.window, fog: false }));
   view.position.set(cx, cy, wz - 0.45); scene.add(view);
 
-  /* the tree */
-  const tree = new THREE.Group(); tree.position.set(-1.35, 0, -1.45); scene.add(tree);
+  /* the tree: layers of branches with droopy, uneven tips */
+  tree = new THREE.Group(); tree.position.copy(TREE); tree.scale.setScalar(0.92); scene.add(tree);
   const needles = std('#1d4a32', { roughness: 0.9 });
-  [[0.55, 0.7, 0.55], [0.45, 0.6, 1.0], [0.34, 0.5, 1.4], [0.22, 0.42, 1.75]].forEach(([r, h, y]) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 24), needles); c.position.y = y; tree.add(c);
+  TIERS.forEach(([r, h, y], i) => {
+    const geo = new THREE.ConeGeometry(r, h, 48, 3);
+    const p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), yy = p.getY(k), z = p.getZ(k);
+      if (Math.hypot(x, z) < 1e-5) continue;
+      const w = (h / 2 - yy) / h, tip = 0.5 + 0.5 * Math.cos(Math.atan2(z, x) * 11 + i * 1.7);
+      const s = 1 + 0.08 * tip * w;
+      p.setXYZ(k, x * s, yy - 0.04 * tip * w * w, z * s);
+    }
+    geo.computeVertexNormals();
+    const c = new THREE.Mesh(geo, needles); c.position.y = y; c.rotation.y = i * 0.7; tree.add(c);
   });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.35, 12), std('#4e2e1c')); trunk.position.y = 0.17; tree.add(trunk);
+  const onTree = (y, a, out = 0) => { const r = treeR(y) * 1.05 + out; return new V3(Math.sin(a) * r, y, Math.cos(a) * r); };
   const cols = ['#ffcf6e', '#ff7a7a', '#ffe9b0', '#8fd07a'];
-  for (let i = 0; i < 46; i++) {
-    const y = 0.45 + Math.random() * 1.45, rad = 0.56 * (1 - (y - 0.35) / 1.75) + 0.02, a = Math.random() * Math.PI * 2;
+  const rnd = TX.rng(7);
+  for (let i = 0; i < 54; i++) {
     const sp = new THREE.Sprite(glowMat(cols[i % cols.length]));
-    sp.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad); sp.scale.setScalar(0.09);
-    sp.userData.ph = Math.random() * 6; tree.add(sp); twinkles.push(sp);
+    sp.position.copy(onTree(0.3 + rnd() * 1.55, rnd() * Math.PI * 2, 0.012)); sp.scale.setScalar(0.085);
+    sp.userData.ph = rnd() * 6; tree.add(sp); twinkles.push(sp);
   }
+  /* glass baubles */
+  const baubleM = ['#b3262e', '#d4ad5c', '#f1e2bf', '#b3262e', '#c98a2e'].map(c => std(c, { roughness: 0.22, metalness: 0.35 }));
+  for (let i = 0; i < 22; i++) {
+    const y = 0.3 + (i / 22) * 1.45 + rnd() * 0.05, a = TREE_FACE + (rnd() - 0.5) * 3.6 + i * 2.4;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.019 + rnd() * 0.01, 16, 12), baubleM[i % baubleM.length]);
+    b.position.copy(onTree(y, a, 0.012)); tree.add(b);
+  }
+  /* a gold star on top */
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5, rr = i % 2 ? 0.028 : 0.068;
+    starShape[i ? 'lineTo' : 'moveTo'](Math.sin(a) * rr, Math.cos(a) * rr);
+  }
+  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 });
+  starGeo.center();
+  const topper = new THREE.Mesh(starGeo, std('#e8bf5a', { metalness: 0.7, roughness: 0.3, emissive: '#ffb020', emissiveIntensity: 0.55 }));
+  topper.position.y = TREE_TOP + 0.05; topper.rotation.y = TREE_FACE; tree.add(topper);
+  const topGlow = new THREE.Sprite(glowMat('#ffcf6e')); topGlow.position.y = TREE_TOP + 0.05; topGlow.scale.setScalar(0.42);
+  topGlow.userData.ph = 0.4; tree.add(topGlow); twinkles.push(topGlow);
 
-  /* string lights across the wall */
+  /* string lights draped across the wall, above the pictures */
+  const wirePts = [];
   for (let i = 0; i <= 26; i++) {
     const x = -2.6 + i * 0.2, y = 1.42 - 0.06 * Math.cos(((i % 6) / 6) * Math.PI * 2);
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe0a0' }));
-    b.position.set(x, y, wz + 0.05); scene.add(b);
+    b.position.set(x, y - 0.012, wz + 0.05); scene.add(b);
+    wirePts.push(new V3(x, y, wz + 0.05));
     const sp = new THREE.Sprite(glowMat('#ffc070')); sp.position.copy(b.position); sp.scale.setScalar(0.16);
     sp.userData.ph = i; scene.add(sp); twinkles.push(sp);
   }
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wirePts), 160, 0.0022, 5), std('#12261a')));
+
+  /* a warm picture light over the frames */
+  const pic = new THREE.PointLight('#ffd6a0', 0.9, 1.7, 1.4); pic.position.set(-0.4, 1.32, -1.62); scene.add(pic);
 
   /* candle */
   const cnd = new THREE.Group(); cnd.position.set(-0.95, TY, -0.6); scene.add(cnd);
@@ -180,6 +243,62 @@ for (let i = 0; i < snowN; i++) {
 }
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
 scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.018, map: T.dot, transparent: true, alphaTest: 0.3, fog: false })));
+
+/* ---------- your photos: frames on the wall, ornaments on the tree ---------- */
+const photoTargets = [];
+const tagPhoto = (obj, i) => { obj.userData.photo = i; photoTargets.push(obj); };
+// Slightly self-lit so faces read in the low, warm light of the room.
+const photoMat = tex => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.22 });
+const goldM = std('#d4ad5c', { metalness: 0.85, roughness: 0.3 });
+const FRAME_M = {
+  walnut: std('#5a3622', { roughness: 0.45 }),
+  gold: std('#c99a4c', { metalness: 0.85, roughness: 0.32 }),
+  cream: std('#efe4cc', { roughness: 0.6 })
+};
+const matM = std('#f3ead8', { roughness: 0.95 });
+const frameShadowM = new THREE.MeshBasicMaterial({ map: T.softRect, transparent: true, opacity: 0.55, depthWrite: false });
+const rectPath = (P, w, h) => { const p = new P(); p.moveTo(-w / 2, -h / 2); p.lineTo(w / 2, -h / 2); p.lineTo(w / 2, h / 2); p.lineTo(-w / 2, h / 2); p.lineTo(-w / 2, -h / 2); return p; };
+
+function hangFrame(i, img) {
+  const s = FRAME_SLOTS[i]; if (!s) return;
+  const BW = 0.02, MAT = 0.018, edge = 2 * (BW + MAT), a = img.naturalWidth / img.naturalHeight;
+  let pw = s.w - edge, ph = pw / a;
+  if (ph > s.h - edge) { ph = s.h - edge; pw = ph * a; }
+  const ow = pw + edge, oh = ph + edge;
+  const g = new THREE.Group(); g.position.set(s.x, s.y, WALL_Z + 0.007); g.rotation.z = s.tilt || 0; scene.add(g);
+  const shape = rectPath(THREE.Shape, ow, oh); shape.holes.push(rectPath(THREE.Path, ow - 2 * BW, oh - 2 * BW));
+  const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }), FRAME_M[s.wood] || FRAME_M.walnut);
+  g.add(frame);
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(ow - 2 * BW + 0.004, oh - 2 * BW + 0.004), matM); mat.position.z = 0.004; g.add(mat);
+  const tex = TX.photoTex(img, 720);
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), photoMat(tex)); photo.position.z = 0.0055; g.add(photo);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(ow * 1.5, oh * 1.5), frameShadowM); sh.position.set(0.01, -0.016, -0.0045); g.add(sh);
+  [frame, mat, photo].forEach(o => tagPhoto(o, i));
+}
+
+function hangOrnament(i, img, crop) {
+  const spot = ORN_SPOTS[i]; if (!spot) return;
+  const [y, turn] = spot, a = TREE_FACE + turn, r = treeR(y) * 1.06 + 0.035, R = 0.044;
+  const o = new THREE.Group();
+  o.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
+  o.rotation.set(-0.08, a, (i % 2 ? 1 : -1) * 0.07);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(R, 40), photoMat(TX.cropTex(img, crop, 256)));
+  face.position.z = 0.0035; o.add(face);
+  const back = new THREE.Mesh(new THREE.CircleGeometry(R, 40), goldM); back.rotation.y = Math.PI; back.position.z = -0.0035; o.add(back);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.0055, 10, 48), goldM); o.add(rim);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.012, 16), goldM); cap.position.y = R + 0.008; o.add(cap);
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.006, 0.0015, 6, 16), goldM); loop.position.y = R + 0.019; o.add(loop);
+  tree.add(o);
+  [face, rim].forEach(m => tagPhoto(m, i));
+}
+
+// Frames and ornaments appear as each photo arrives, so a slow connection never holds up the box.
+PHOTOS.forEach((p, i) => {
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => { hangFrame(i, img); hangOrnament(i, img, p.ornament); };
+  img.src = p.src;
+});
 
 /* ---------- the box ---------- */
 const S = 0.46, H = 0.3, LH = 0.065, LS = S + 0.014, HT = H + 0.006;
@@ -266,7 +385,13 @@ const wait = s => tween(s, () => {});
 
 /* ---------- ui helpers ---------- */
 const hintEl = $('hint');
-function setHint(t) { hintEl.textContent = t || ''; hintEl.hidden = !t; }
+let hintNow = '';
+function setHint(t) { hintNow = t || ''; hintEl.textContent = hintNow; hintEl.hidden = !hintNow; }
+function tableHint() {
+  const n = gifts.filter(g => g.done).length;
+  if (n === gifts.length) return PHOTOS.length ? 'Pick up any gift, or tap a photo on the wall' : 'Pick up any gift to play again';
+  return n ? 'Pick up another gift' : 'Pick up a gift';
+}
 function setProgress() {
   const n = gifts.filter(g => g.done).length;
   $('prog').textContent = `${n} of ${gifts.length} gifts opened`;
@@ -274,18 +399,22 @@ function setProgress() {
 
 /* ---------- picking ---------- */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+ray.params.Points.threshold = 0.004; // the default (a whole metre) let the globe's snowflakes catch taps meant for other things
 function hits(e, objs) {
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   return ray.intersectObjects(objs, true);
 }
-function giftAt(e) {
-  const vis = gifts.filter(g => g.g.visible).map(g => g.g);
-  const h = hits(e, vis)[0];
-  if (!h) return null;
+// What's under the pointer: a gift on the table, or one of the photos around the room.
+function pickAt(e, withGifts = true) {
+  const objs = withGifts ? gifts.filter(g => g.g.visible).map(g => g.g).concat(photoTargets) : photoTargets;
+  const h = hits(e, objs)[0];
+  if (!h) return {};
   let o = h.object;
-  while (o && !o.userData.gift) o = o.parent;
-  return o ? gifts.find(g => g.id === o.userData.gift) : null;
+  while (o && !o.userData.gift && o.userData.photo === undefined) o = o.parent;
+  if (!o) return {};
+  if (o.userData.gift) return { gift: gifts.find(g => g.id === o.userData.gift) };
+  return { photo: o.userData.photo };
 }
 const project = v => {
   const p = v.clone().project(camera);
@@ -294,14 +423,23 @@ const project = v => {
 
 /* ---------- state ---------- */
 let mode = 'intro', cur = null, drag = null, ribbonP = 0, lift = 0;
+function finishGift(g) {
+  if (!g || g.done) return;
+  if (cur !== g || mode !== 'inspect') return; // still pending: it finishes the next time it's picked up
+  g.done = true; g.pending = false; $('back').hidden = true; setHint('');
+  A.chime();
+  setTimeout(showNote, 600);
+}
 const ctx = {
   project,
   setHint,
-  finish: () => {
-    if (!cur || cur.done || mode !== 'inspect') return;
-    cur.done = true; $('back').hidden = true; setHint('');
-    A.chime();
-    setTimeout(showNote, 600);
+  finish: () => finishGift(cur),
+  // A gift calls this when you've finished playing with it. The way back to the table is hidden
+  // for that moment, so the note can't be skipped by accident.
+  finishIn: ms => {
+    const g = cur; if (!g || g.done || g.pending) return;
+    g.pending = true; $('back').hidden = true;
+    setTimeout(() => finishGift(g), ms);
   }
 };
 
@@ -390,6 +528,7 @@ async function unfold() {
   mode = 'table';
   setProgress(); $('prog').hidden = false;
   setHint('Pick up a gift');
+  if (PHOTOS.length) setTimeout(() => photosBtn.classList.add('nudge'), 600);
 }
 
 /* inspecting a gift */
@@ -410,17 +549,18 @@ async function pickUp(g) {
   g.onPick();
   g.g.traverse(o => { if (o.isMesh) { o.userData.cs = o.castShadow; o.castShadow = false; } });
   A.rustle(0.25, 0.05, 1600);
-  camera.position.copy(camBase); camera.lookAt(TARGET);
+  camera.position.copy(camBase); camera.lookAt(lookBase); look.copy(lookBase);
+  camera.fov = baseFov; camera.updateProjectionMatrix();
   const { p, q } = inspectPose(g), p0 = g.g.position.clone(), q0 = g.g.quaternion.clone();
   await tween(0.7, k => {
     g.g.position.lerpVectors(p0, p, k); g.g.position.y += Math.sin(k * Math.PI) * 0.08;
     g.g.quaternion.slerpQuaternions(q0, q, k);
   });
   mode = 'inspect';
-  $('back').hidden = g.done;
+  $('back').hidden = !!g.pending;
   focusOn(true);
   setHint(g.done ? 'Play as long as you like' : g.hint);
-  if (g.done) $('back').hidden = false;
+  if (g.pending && !g.done) setTimeout(() => finishGift(g), 500);
 }
 async function putBack() {
   const g = cur; if (!g) return;
@@ -438,7 +578,7 @@ async function putBack() {
   const n = gifts.filter(x => x.done).length;
   if (n === gifts.length && !finaleShown) { finale(); return; }
   mode = 'table';
-  setHint(n ? 'Pick up another gift' : 'Pick up a gift');
+  setHint(tableHint());
 }
 
 function focusOn(on) {
@@ -470,37 +610,156 @@ async function finale() {
   $('finMsg').textContent = CONTENT.finale.message;
   $('finSig').textContent = '— ' + CONTENT.from;
   $('finale').hidden = false;
+  $('finClose').focus({ preventScroll: true });
+}
+// The photo taped to the letter: the same one the instant photo develops.
+{
+  const img = $('finImg');
+  img.onerror = () => { $('finSnap').hidden = true; };
+  img.src = CONTENT.photo;
+  img.alt = CONTENT.photoCaption || '';
+  $('finCap').textContent = CONTENT.photoCaption || '';
 }
 $('again').addEventListener('click', () => location.reload());
-$('finClose').addEventListener('click', () => { $('finale').hidden = true; mode = 'table'; setHint('Pick up any gift to play again'); });
+$('finClose').addEventListener('click', () => { $('finale').hidden = true; mode = 'table'; setHint(tableHint()); document.activeElement?.blur(); });
+
+/* ---------- the photo viewer ---------- */
+const viewer = $('viewer'), vPrint = $('vPrint'), vImg = $('vImg');
+let viewIdx = 0, viewFrom = null;
+function showPhoto(i, dir = 0) {
+  viewIdx = (i + PHOTOS.length) % PHOTOS.length;
+  const p = PHOTOS[viewIdx];
+  vImg.src = p.src;
+  vImg.alt = p.caption || 'A photo';
+  $('vCap').textContent = p.caption || '';
+  $('vCount').textContent = `${viewIdx + 1} of ${PHOTOS.length}`;
+  vPrint.style.setProperty('--rot', (viewIdx % 2 ? 1.4 : -1.6) + 'deg');
+  vPrint.style.setProperty('--dx', (dir * 60) + 'px');
+  vPrint.classList.remove('pop'); void vPrint.offsetWidth; vPrint.classList.add('pop');
+  if (dir) A.rustle(0.18, 0.05, 2600);
+}
+function openViewer(i) {
+  if (!PHOTOS.length || mode === 'viewer') return;
+  viewFrom = { mode, hint: hintNow };
+  mode = 'viewer'; drag = null; setHint('');
+  canvas.style.cursor = '';
+  gifts.forEach(x => { x.hovT = 0; });
+  showPhoto(i);
+  viewer.hidden = false;
+  A.rustle(0.3, 0.06, 2000);
+  $('vClose').focus({ preventScroll: true });
+}
+function closeViewer() {
+  if (mode !== 'viewer') return;
+  viewer.hidden = true;
+  mode = viewFrom.mode; setHint(viewFrom.hint);
+  document.activeElement?.blur();
+  A.tick();
+}
+$('vClose').addEventListener('click', closeViewer);
+$('vPrev').addEventListener('click', () => showPhoto(viewIdx - 1, -1));
+$('vNext').addEventListener('click', () => showPhoto(viewIdx + 1, 1));
+{
+  let sw = null;
+  viewer.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+  viewer.addEventListener('pointerup', e => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) showPhoto(viewIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    else if (Math.hypot(dx, dy) < 10 && e.target === viewer) closeViewer();
+  });
+  viewer.addEventListener('pointercancel', () => { sw = null; });
+}
+addEventListener('keydown', e => {
+  if (mode === 'viewer') {
+    if (e.key === 'Escape') { e.preventDefault(); closeViewer(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); showPhoto(viewIdx + 1, 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); showPhoto(viewIdx - 1, -1); }
+  } else if (mode === 'wall') {
+    if (e.key === 'Escape') leaveWall();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); wallPan += (e.key === 'ArrowLeft' ? -0.4 : 0.4) * wallHalf; }
+    else if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName !== 'BUTTON') { e.preventDefault(); openViewer(0); }
+  }
+});
+
+/* ---------- the photo wall: the camera leans in for a closer look ---------- */
+// The camera stands back from the wall; on narrow screens it zooms in (a longer lens) so the
+// frames aren't tiny, and you drag to look along the wall.
+const WALL_D = 2.08, WALL_SPAN = [-2.15, 2.25];
+let wallPan = 0, wallHalf = 1;
+const photosBtn = $('photos');
+// Show about the same height of wall on every screen: from the table edge to above the string lights.
+const wallFov = () => Math.min(baseFov, 2 * Math.atan(0.88 / WALL_D) * 180 / Math.PI);
+function wallRange() {
+  wallHalf = Math.tan(wallFov() * Math.PI / 360) * camera.aspect * WALL_D;
+  const lo = WALL_SPAN[0] + wallHalf, hi = WALL_SPAN[1] - wallHalf;
+  return lo < hi ? [lo, hi] : [(lo + hi) / 2, (lo + hi) / 2];
+}
+function enterWall() {
+  if (mode !== 'table') return;
+  mode = 'wall';
+  gifts.forEach(x => { x.hovT = 0; });
+  photosBtn.classList.remove('nudge');
+  const [lo, hi] = wallRange();
+  wallPan = Math.max(lo, Math.min(hi, camera.aspect >= 1 ? -0.62 : -0.4));
+  setHint(hi - lo > 0.3 ? 'Drag to look along the wall. Tap a photo to see it up close' : 'Tap a photo to see it up close');
+  A.rustle(0.3, 0.04, 1400);
+}
+function leaveWall() {
+  if (mode !== 'wall') return;
+  mode = 'table'; drag = null;
+  setHint(tableHint());
+}
+photosBtn.addEventListener('click', () => {
+  if (mode === 'table') enterWall(); else if (mode === 'wall') leaveWall();
+  photosBtn.blur();
+});
 
 /* ---------- pointer input ---------- */
 let mx = 0, my = 0;
 canvas.addEventListener('pointerdown', e => {
   A.initAudio();
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, lift0: lift };
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, lift0: lift, pan0: wallPan };
   if (mode === 'ribbon' || mode === 'lid') {
-    if (!hits(e, [box]).length && !(mode === 'lid' && hits(e, [lid]).length)) drag = null;
+    if (!hits(e, [box]).length && !(mode === 'lid' && hits(e, [lid]).length)) {
+      drag = null;
+      const p = pickAt(e, false);
+      if (p.photo !== undefined) openViewer(p.photo);
+    }
   } else if (mode === 'table') {
-    const g = giftAt(e);
+    const p = pickAt(e);
     drag = null;
-    if (g) pickUp(g);
+    if (p.gift) pickUp(p.gift);
+    else if (p.photo !== undefined) openViewer(p.photo);
   } else if (mode === 'inspect') {
     cur.down(e, ctx);
+  } else if (mode !== 'wall') {
+    drag = null;
   }
 });
 canvas.addEventListener('pointermove', e => {
   mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1;
   if (mode === 'inspect') { cur.move(e, ctx); return; }
   if (mode === 'table') {
-    const g = giftAt(e);
-    gifts.forEach(x => { x.hovT = x === g ? 1 : 0; });
-    canvas.style.cursor = g ? 'pointer' : '';
+    const p = pickAt(e);
+    gifts.forEach(x => { x.hovT = x === p.gift ? 1 : 0; });
+    canvas.style.cursor = p.gift ? 'pointer' : p.photo !== undefined ? 'zoom-in' : '';
+    return;
+  }
+  if (mode === 'wall') {
+    if (drag) {
+      drag.moved += Math.hypot(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY;
+      const [lo, hi] = wallRange();
+      wallPan = Math.max(lo, Math.min(hi, drag.pan0 - (e.clientX - drag.sx) / innerWidth * 2 * wallHalf));
+      canvas.style.cursor = 'grabbing';
+    } else canvas.style.cursor = pickAt(e, false).photo !== undefined ? 'zoom-in' : 'grab';
     return;
   }
   if (!drag) {
-    canvas.style.cursor = (mode === 'ribbon' || mode === 'lid') && hits(e, [box]).length ? 'grab' : '';
+    let c = '';
+    if (mode === 'ribbon' || mode === 'lid') c = hits(e, [box]).length ? 'grab' : pickAt(e, false).photo !== undefined ? 'zoom-in' : '';
+    canvas.style.cursor = c;
     return;
   }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y, d = Math.hypot(dx, dy);
@@ -517,6 +776,11 @@ const release = e => {
   if (mode === 'inspect') { cur.up(e, ctx); return; }
   if (!drag) return;
   const tap = drag.moved < 8;
+  if (mode === 'wall') {
+    drag = null;
+    if (tap && e.type === 'pointerup') { const p = pickAt(e, false); if (p.photo !== undefined) openViewer(p.photo); }
+    return;
+  }
   if (mode === 'ribbon' && tap) {
     ribbonP += 0.25; updateRibbon(); A.rustle(0.2, 0.08, 3000);
     if (ribbonP >= 1) untie();
@@ -549,7 +813,14 @@ $('mute').addEventListener('click', () => {
 
 /* ---------- loop ---------- */
 let lastT = performance.now(), t = 0;
-const look = TARGET.clone();
+const look = lookBase.clone(), goalPos = new V3(), goalLook = new V3();
+const lgEl = photosBtn.querySelector('.lg'), smEl = photosBtn.querySelector('.sm');
+function syncPhotosBtn() {
+  const show = PHOTOS.length > 0 && (mode === 'table' || mode === 'wall');
+  if (photosBtn.hidden === show) photosBtn.hidden = !show;
+  const wall = mode === 'wall', lg = wall ? 'Back to the table' : 'Our photos', sm = wall ? 'Back' : 'Photos';
+  if (lgEl.textContent !== lg) { lgEl.textContent = lg; smEl.textContent = sm; photosBtn.setAttribute('aria-pressed', String(wall)); }
+}
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now; t += dt;
   for (let i = tweens.length - 1; i >= 0; i--) {
@@ -559,14 +830,22 @@ function frame(now) {
     tw.fn(tw.ez(k));
     if (k >= 1) { tweens.splice(i, 1); tw.res(); }
   }
-  const free = mode === 'intro' || mode === 'ribbon' || mode === 'lid' || mode === 'table' || mode === 'finale';
-  if (free) {
-    const tx = camBase.x + mx * 0.05, ty = camBase.y - my * 0.025;
-    camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 3);
-    camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 3);
-    camera.position.z += (camBase.z - camera.position.z) * Math.min(1, dt * 3);
+  const camMode = mode === 'viewer' ? viewFrom.mode : mode;
+  const free = camMode === 'intro' || camMode === 'ribbon' || camMode === 'lid' || camMode === 'table' || camMode === 'finale';
+  if (free || camMode === 'wall') {
+    if (camMode === 'wall') {
+      const [lo, hi] = wallRange(); wallPan = Math.max(lo, Math.min(hi, wallPan));
+      goalPos.set(wallPan, 1.34, WALL_Z + WALL_D); goalLook.set(wallPan, 1.2, WALL_Z);
+    } else {
+      goalPos.set(camBase.x + mx * 0.05, camBase.y - my * 0.025, camBase.z); goalLook.copy(lookBase);
+    }
+    const k = Math.min(1, dt * 3);
+    camera.position.lerp(goalPos, k); look.lerp(goalLook, k);
     camera.lookAt(look);
+    const fovGoal = camMode === 'wall' ? wallFov() : baseFov;
+    if (Math.abs(fovGoal - camera.fov) > 0.01) { camera.fov += (fovGoal - camera.fov) * k; camera.updateProjectionMatrix(); }
   }
+  syncPhotosBtn();
   gifts.forEach(g => {
     g.update(dt, ctx);
     g.hov += ((mode === 'table' ? g.hovT || 0 : 0) - g.hov) * Math.min(1, dt * 10);
@@ -590,4 +869,10 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // Small hook for automated play-testing.
-window.__box = { get mode() { return mode; }, gifts, pickUp: id => pickUp(gifts.find(g => g.id === id)), finish: () => ctx.finish() };
+window.__box = {
+  get mode() { return mode; }, gifts, pickUp: id => pickUp(gifts.find(g => g.id === id)), finish: () => ctx.finish(),
+  putBack: () => { if (mode === 'inspect') putBack(); }, photos: () => photoTargets.length,
+  openPhoto: i => openViewer(i), closePhoto: () => closeViewer(), wall: on => (on ? enterWall() : leaveWall()),
+  pan: x => { wallPan = x; },
+  photoAt: i => { const o = photoTargets.find(m => m.userData.photo === i); return o ? project(o.getWorldPosition(new V3())) : null; }
+};

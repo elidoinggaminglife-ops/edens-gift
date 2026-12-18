@@ -5,9 +5,21 @@ export const CONTENT = {
 
   intro: "It's Christmas Eve. There's a box on the table with your name on it.",
 
-  // Put a real photo at assets/photo.jpg and it shows up in the instant photo.
+  // The instant photo gift develops this picture. It's also taped to the closing letter.
   photo: 'assets/photo.jpg',
   photoCaption: 'Us, Christmas 2026',
+
+  // Photos around the room. The first four hang in frames on the wall, and every one
+  // is also a round ornament on the tree. Tap any of them in the game to see it up close.
+  // `ornament` picks what shows in the round ornament: [across, down, zoom], each from 0 to 1
+  // (0.5, 0.5 is the middle; a smaller zoom number crops in closer).
+  photos: [
+    { src: 'assets/photos/christmas-in-conway.jpg', caption: 'Christmas in Conway', ornament: [0.475, 0.57, 0.24] },
+    { src: 'assets/photos/fountain.jpg', caption: 'The fountain, all lit up', ornament: [0.86, 0.27, 0.47] },
+    { src: 'assets/photos/twinkle-lights.jpg', caption: 'Bundled up under the twinkle lights', ornament: [0.587, 0.585, 0.37] },
+    { src: 'assets/photos/candy-tree.jpg', caption: 'The sweetest tree we found', ornament: [0.397, 0.44, 0.35] },
+    { src: 'assets/photos/purple-umbrella.jpg', caption: 'Our purple umbrella', ornament: [0.41, 0.57, 0.7] }
+  ],
 
   // One handwritten note per gift, revealed after you play with it.
   notes: {

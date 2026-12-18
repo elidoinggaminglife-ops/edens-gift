@@ -96,7 +96,7 @@ export function makeGifts(T, CONTENT) {
       wobV += dx * 0.02;
       const now = performance.now();
       if (now - sndT > 140) { sndT = now; A.rustle(0.18, 0.04, 5200); }
-      if (energy > 1500 && !finished) { finished = true; setTimeout(ctx.finish, 1800); }
+      if (energy > 1500 && !finished) { finished = true; ctx.finishIn(1800); }
     };
     o.update = dt => {
       let moving = false;
@@ -171,7 +171,7 @@ export function makeGifts(T, CONTENT) {
         A.musicNote(A.MELODY[idx]);
         idx = (idx + 1) % A.MELODY.length; played++; nextAt += 0.8;
       }
-      if (played >= A.MELODY.length && !finished) { finished = true; setTimeout(ctx.finish, 1200); }
+      if (played >= A.MELODY.length && !finished) { finished = true; ctx.finishIn(1200); }
     };
     o.update = dt => { figAng += (spin * 0.6 - figAng) * Math.min(1, dt * 8); fig.rotation.y = figAng; };
     return o;
@@ -213,7 +213,7 @@ export function makeGifts(T, CONTENT) {
       wobV += dx * 0.03;
       const now = performance.now();
       if (now - sndT > 160 && d > 4) { sndT = now; A.rustle(0.12, 0.05, 1800); }
-      if (dev >= 1 && !finished) { finished = true; setTimeout(ctx.finish, 1000); }
+      if (dev >= 1 && !finished) { finished = true; ctx.finishIn(1000); }
     };
     o.update = dt => {
       shown += (dev - shown) * Math.min(1, dt * 3);
@@ -274,7 +274,7 @@ export function makeGifts(T, CONTENT) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.heart, transparent: true, depthWrite: false }));
       sp.position.set((Math.random() - 0.5) * 0.06, 0.12, 0.04); sp.scale.setScalar(0.03);
       m.add(sp); hearts.push({ sp, life: 1 });
-      if (count >= 4 && !finished) { finished = true; setTimeout(ctx.finish, 900); }
+      if (count >= 4 && !finished) { finished = true; ctx.finishIn(900); }
     };
     o.update = dt => {
       t += dt;
@@ -326,7 +326,7 @@ export function makeGifts(T, CONTENT) {
           [(Math.random() - 0.5) * 0.04, 0.24, (Math.random() - 0.5) * 0.04], [Math.random(), Math.random(), 0]);
         mallows.push({ mm, vy: 0, landed: false, ph: Math.random() * 6 });
         ctx.setHint(drops < 3 ? `Tap to drop in marshmallows (${drops} of 3)` : 'Perfect.');
-        if (drops >= 3 && !finished) { finished = true; setTimeout(ctx.finish, 1400); }
+        if (drops >= 3 && !finished) { finished = true; ctx.finishIn(1400); }
       }
     };
     o.up = () => { drag = false; };

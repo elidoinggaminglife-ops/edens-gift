@@ -187,3 +187,23 @@ export const photoFallbackTex = () => canvasTex(512, 512, (g, w, h) => {
   mug(110, '#2d6a45'); mug(290, '#a8754d');
   heartPath(g, 256, 110, 60); g.fillStyle = '#ff7a96'; g.fill();
 });
+
+// A real photo, scaled down so it stays light on phones.
+export const photoTex = (img, max = 720) => {
+  const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  return canvasTex(Math.round(img.naturalWidth * s), Math.round(img.naturalHeight * s), (g, w, h) => g.drawImage(img, 0, 0, w, h));
+};
+
+// A square crop of a photo for a round tree ornament. [cx, cy, size] are fractions of the photo.
+export const cropTex = (img, crop = [0.5, 0.5, 1], px = 256) => canvasTex(px, px, g => {
+  const w = img.naturalWidth, h = img.naturalHeight, [cx, cy, sz] = crop;
+  const s = Math.min(w, h, Math.max(16, sz * Math.min(w, h)));
+  const x = Math.max(0, Math.min(w - s, cx * w - s / 2)), y = Math.max(0, Math.min(h - s, cy * h - s / 2));
+  g.drawImage(img, x, y, s, s, 0, 0, px, px);
+});
+
+// A soft dark rectangle: the shadow a picture frame casts on the wall behind it.
+export const softRectTex = () => canvasTex(128, 128, g => {
+  g.shadowColor = 'rgba(0,0,0,1)'; g.shadowBlur = 16; g.shadowOffsetX = 1000;
+  g.fillStyle = '#000'; g.fillRect(-1000 + 22, 22, 84, 84);
+});
